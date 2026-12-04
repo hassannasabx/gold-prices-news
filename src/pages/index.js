@@ -1,192 +1,124 @@
 import Head from 'next/head';
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+const initialImages = [
+  { id: 1, title: 'بيت هادئ بين الأشجار', category: 'عمارة', author: 'Maya Studio', image: 'https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=900&q=85', height: 'tall' },
+  { id: 2, title: 'ألوان الصباح', category: 'طبيعة', author: 'Lina', image: 'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=900&q=85', height: 'short' },
+  { id: 3, title: 'تفاصيل بسيطة', category: 'تصميم', author: 'Studio Form', image: 'https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=900&q=85', height: 'medium' },
+  { id: 4, title: 'نافذة على البحر', category: 'سفر', author: 'Omar K.', image: 'https://images.unsplash.com/photo-1516483638261-f4dbaf036963?auto=format&fit=crop&w=900&q=85', height: 'tall' },
+  { id: 5, title: 'مساحة للإبداع', category: 'ديكور', author: 'Nour Home', image: 'https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=900&q=85', height: 'medium' },
+  { id: 6, title: 'زهور من الحديقة', category: 'طبيعة', author: 'Petal Notes', image: 'https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=900&q=85', height: 'short' },
+  { id: 7, title: 'قهوة وكتاب', category: 'أسلوب حياة', author: 'Rana', image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=85', height: 'medium' },
+  { id: 8, title: 'خطوط وأشكال', category: 'تصميم', author: 'A. Design', image: 'https://images.unsplash.com/photo-1507908708918-778587c9e563?auto=format&fit=crop&w=900&q=85', height: 'tall' },
+  { id: 9, title: 'ألوان من الأرض', category: 'فن', author: 'Hala Art', image: 'https://images.unsplash.com/photo-1541961017774-22349e4a1262?auto=format&fit=crop&w=900&q=85', height: 'short' },
+  { id: 10, title: 'ركن أخضر صغير', category: 'ديكور', author: 'Green Corner', image: 'https://images.unsplash.com/photo-1485955900006-10f4d324d411?auto=format&fit=crop&w=900&q=85', height: 'medium' },
+  { id: 11, title: 'رحلة إلى الجبال', category: 'سفر', author: 'Yousef', image: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=900&q=85', height: 'tall' },
+  { id: 12, title: 'لمسة من اللافندر', category: 'طبيعة', author: 'Samar', image: 'https://images.unsplash.com/photo-1499002238440-d264edd596ec?auto=format&fit=crop&w=900&q=85', height: 'short' },
+];
+const categories = ['الكل', 'طبيعة', 'عمارة', 'تصميم', 'ديكور', 'سفر', 'فن'];
 
 export default function Home() {
-  const [prices, setPrices] = useState({});
-  const [selectedCountry, setSelectedCountry] = useState('US');
-  const [language, setLanguage] = useState('en');
-  const [loading, setLoading] = useState(true);
+  const [images, setImages] = useState(initialImages);
+  const [saved, setSaved] = useState([]);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('الكل');
+  const [active, setActive] = useState('اكتشف');
+  const [prompt, setPrompt] = useState('');
+  const [chatOpen, setChatOpen] = useState(false);
+  const [toast, setToast] = useState('');
+  const [reply, setReply] = useState('أهلًا! صف لي الصورة التي تتخيلها، وسأساعدك في تحويل فكرتك إلى وصف إبداعي.');
+  const fileRef = useRef(null);
 
   useEffect(() => {
-    fetchPrices();
-    // تحديث الأسعار كل 30 دقيقة
-    const interval = setInterval(fetchPrices, 30 * 60 * 1000);
-    return () => clearInterval(interval);
+    try { setSaved(JSON.parse(localStorage.getItem('waraq-saved') || '[]')); } catch (_) { setSaved([]); }
   }, []);
+  const visibleImages = useMemo(() => images.filter((item) => {
+    const matchesTab = active !== 'محفوظاتي' || saved.includes(item.id);
+    const matchesCategory = category === 'الكل' || item.category === category;
+    const matchesQuery = !query || `${item.title} ${item.category} ${item.author}`.toLowerCase().includes(query.toLowerCase());
+    return matchesTab && matchesCategory && matchesQuery;
+  }), [images, active, saved, category, query]);
 
-  const fetchPrices = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/prices');
-      const data = await response.json();
-      setPrices(data.prices || {});
-    } catch (error) {
-      console.error('❌ Error fetching prices:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  function notify(message) { setToast(message); window.setTimeout(() => setToast(''), 2600); }
+  function toggleSave(id) {
+    const next = saved.includes(id) ? saved.filter((value) => value !== id) : [...saved, id];
+    setSaved(next);
+    try { localStorage.setItem('waraq-saved', JSON.stringify(next)); } catch (_) { /* storage may be unavailable */ }
+    notify(next.includes(id) ? 'تم حفظ الصورة في مجموعتك' : 'تمت إزالة الصورة من المحفوظات');
+  }
+  function uploadImage(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { notify('اختر ملف صورة من فضلك'); return; }
+    const image = URL.createObjectURL(file);
+    const item = { id: Date.now(), title: file.name.replace(/\.[^.]+$/, ''), category: 'صورك', author: 'أنت', image, height: 'medium' };
+    setImages((current) => [item, ...current]); setActive('اكتشف'); setCategory('الكل'); notify('تمت إضافة صورتك إلى المعرض');
+    event.target.value = '';
+  }
+  function sendPrompt(event) {
+    event.preventDefault();
+    if (!prompt.trim()) return;
+    setReply(`فكرة جميلة! جرّب هذا الوصف: «${prompt.trim()}، بتكوين فني متوازن، إضاءة طبيعية ناعمة، تفاصيل غنية وألوان متناسقة». توليد الصور بالذكاء الاصطناعي سيُضاف عند ربط مزود النماذج.`);
+    setPrompt('');
+  }
 
-  const currentPrice = prices[selectedCountry];
+  return <>
+    <Head>
+      <title>وَرَق — اكتشف إلهامك</title>
+      <meta name="description" content="مساحة عربية لاكتشاف الصور والأفكار وحفظ الإلهام." />
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      <meta name="theme-color" content="#fffdf9" />
+    </Head>
+    <div className="app-shell" dir="rtl">
+      <header className="topbar">
+        <a className="brand" href="#home" aria-label="ورق - الرئيسية"><span className="brand-mark">و</span><span>وَرَق</span></a>
+        <nav className="main-nav" aria-label="القائمة الرئيسية">
+          <button className={`nav-link ${active === 'اكتشف' ? 'selected' : ''}`} onClick={() => setActive('اكتشف')}>اكتشف</button>
+          <button className={`nav-link ${active === 'محفوظاتي' ? 'selected' : ''}`} onClick={() => setActive('محفوظاتي')}>محفوظاتي</button>
+          <button className="nav-link create-nav" onClick={() => setChatOpen(true)}>استوديو الإبداع <span className="sparkle">✦</span></button>
+        </nav>
+        <div className="top-actions">
+          <button className="upload-button" onClick={() => fileRef.current && fileRef.current.click()}><span>＋</span> أضف صورة</button>
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={uploadImage} />
+          <button className="avatar" aria-label="الملف الشخصي">هـ</button>
+        </div>
+      </header>
 
-  const languages = {
-    en: 'English',
-    ar: 'العربية',
-    es: 'Español',
-    fr: 'Français',
-    de: 'Deutsch',
-    it: 'Italiano',
-    pt: 'Português',
-    ru: 'Русский',
-    ja: '日本語',
-    zh: '中文',
-    ko: '한국어',
-    hi: 'हिन्दी',
-    tr: 'Türkçe',
-    pl: 'Polski',
-    nl: 'Nederlands',
-  };
-
-  const countries = Object.keys(prices);
-
-  return (
-    <>
-      <Head>
-        <title>Gold Prices Worldwide - أسعار الذهب العالمية</title>
-        <meta name="description" content="Live gold prices updated every 30 minutes for all countries and languages" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta property="og:title" content="Gold Prices News" />
-        <meta property="og:description" content="Get live gold prices worldwide in multiple languages" />
-        <meta name="keywords" content="gold prices, سعر الذهب, preço do ouro, prix de l'or" />
-      </Head>
-
-      <div className={`min-h-screen ${language === 'ar' ? 'rtl' : 'ltr'}`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
-        {/* Header */}
-        <header className="bg-gradient-to-r from-gold-600 to-gold-800 text-white shadow-lg">
-          <div className="max-w-7xl mx-auto px-4 py-6">
-            <h1 className="text-4xl font-bold">💰 {language === 'ar' ? 'أسعار الذهب العالمية' : 'Gold Prices Worldwide'}</h1>
-            <p className="text-gold-200 mt-2">
-              {language === 'ar' ? 'تحديث مباشر لأسعار الذهب في جميع ��لدول واللغات' : 'Live prices updated every 30 minutes'}
-            </p>
+      <main id="home">
+        <section className="hero">
+          <div className="hero-copy">
+            <span className="eyebrow"><i /> مساحتك للأفكار الجميلة</span>
+            <h1>كل فكرة جميلة<br /><span>تبدأ من هنا.</span></h1>
+            <p>اكتشف صورًا تلهمك، اجمع أفكارك في مكان واحد، ودع خيالك يأخذ مساحته.</p>
+            <div className="hero-actions"><button className="primary-button" onClick={() => document.getElementById('gallery').scrollIntoView({ behavior: 'smooth' })}>ابدأ الاكتشاف <span>←</span></button><button className="text-button" onClick={() => setChatOpen(true)}>جرّب الاستوديو <span>✦</span></button></div>
+            <div className="community"><div className="avatar-stack"><span>ل</span><span>م</span><span>ن</span><span>+</span></div><div><strong>أفكار لا تنتهي</strong><small>إلهام جديد كل يوم</small></div></div>
           </div>
-        </header>
-
-        {/* Main Content */}
-        <main className="max-w-7xl mx-auto px-4 py-8">
-          {/* Controls */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-            {/* Language Selector */}
-            <div>
-              <label className="block text-sm font-semibold mb-2">
-                {language === 'ar' ? 'اللغة' : 'Language'}
-              </label>
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                className="w-full px-4 py-2 border border-gold-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-gold-500"
-              >
-                {Object.entries(languages).map(([code, name]) => (
-                  <option key={code} value={code}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Country Selector */}
-            <div>
-              <label className="block text-sm font-semibold mb-2">
-                {language === 'ar' ? 'الدولة' : 'Country'}
-              </label>
-              <select
-                value={selectedCountry}
-                onChange={(e) => setSelectedCountry(e.target.value)}
-                className="w-full px-4 py-2 border border-gold-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-gold-500"
-              >
-                {countries.map((country) => (
-                  <option key={country} value={country}>
-                    {prices[country]?.country || country}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="hero-art" aria-label="صور إلهامية">
+            <div className="hero-photo photo-one"><img src="https://images.unsplash.com/photo-1449844908441-8829872d2607?auto=format&fit=crop&w=900&q=85" alt="منزل وسط الطبيعة" /></div>
+            <div className="hero-photo photo-two"><img src="https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=700&q=85" alt="زهور ملونة" /></div>
+            <div className="hero-photo photo-three"><img src="https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=700&q=85" alt="ديكور هادئ" /></div>
+            <div className="floating-note"><span>✦</span><div><b>مساحة إلهامك</b><small>اجمع ما تحب</small></div></div>
+            <div className="hero-doodle">✳</div>
           </div>
+        </section>
 
-          {/* Price Display */}
-          {loading ? (
-            <div className="text-center py-12">
-              <div className="animate-spin">⏳</div>
-              <p className="mt-4">{language === 'ar' ? 'جاري تحميل الأسعار...' : 'Loading prices...'}</p>
-            </div>
-          ) : currentPrice ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-              {/* Price Card */}
-              <div className="bg-gradient-to-br from-gold-50 to-gold-100 rounded-lg shadow-lg p-6 border-2 border-gold-300">
-                <h3 className="text-sm text-gray-600 mb-2">{language === 'ar' ? 'السعر بالأونصة' : 'Price per Ounce'}</h3>
-                <p className="text-3xl font-bold text-gold-700">
-                  {currentPrice.price} {currentPrice.currency}
-                </p>
-              </div>
-
-              {/* Price per Gram */}
-              <div className="bg-gradient-to-br from-gold-50 to-gold-100 rounded-lg shadow-lg p-6 border-2 border-gold-300">
-                <h3 className="text-sm text-gray-600 mb-2">{language === 'ar' ? 'السعر بالجرام' : 'Price per Gram'}</h3>
-                <p className="text-3xl font-bold text-gold-700">
-                  {currentPrice.pricePerGram} {currentPrice.currency}
-                </p>
-              </div>
-
-              {/* Change */}
-              <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg shadow-lg p-6 border-2 border-blue-300">
-                <h3 className="text-sm text-gray-600 mb-2">{language === 'ar' ? 'التغيير' : 'Change'}</h3>
-                <p className={`text-3xl font-bold ${parseFloat(currentPrice.change) > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                  {parseFloat(currentPrice.change) > 0 ? '📈' : '📉'} {currentPrice.change}%
-                </p>
-              </div>
-
-              {/* Timestamp */}
-              <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-lg shadow-lg p-6 border-2 border-gray-300">
-                <h3 className="text-sm text-gray-600 mb-2">{language === 'ar' ? 'آخر تحديث' : 'Last Update'}</h3>
-                <p className="text-lg font-semibold text-gray-700">
-                  {new Date(currentPrice.timestamp).toLocaleTimeString(language === 'ar' ? 'ar-SA' : 'en-US')}
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="text-center text-gray-500 py-12">
-              {language === 'ar' ? 'لا توجد بيانات متاحة' : 'No data available'}
-            </div>
-          )}
-
-          {/* Latest Articles */}
-          <section className="mt-12">
-            <h2 className="text-2xl font-bold mb-6">{language === 'ar' ? 'آخر المقالات' : 'Latest Articles'}</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {/* Article cards will be rendered here */}
-              <div className="bg-white rounded-lg shadow-md p-6 border-l-4 border-gold-500">
-                <h3 className="text-lg font-semibold mb-2">
-                  {language === 'ar' ? 'المقالات قريباً' : 'Articles Coming Soon'}
-                </h3>
-                <p className="text-gray-600">
-                  {language === 'ar' ? 'سيتم نشر المقالات تلقائياً هنا' : 'Articles will be published automatically here'}
-                </p>
-              </div>
-            </div>
-          </section>
-        </main>
-
-        {/* Footer */}
-        <footer className="bg-gray-900 text-white mt-12 py-8">
-          <div className="max-w-7xl mx-auto px-4 text-center">
-            <p className="text-gray-400">
-              {language === 'ar' ? '© 2024 أسعار الذهب العالمية. جميع الحقوق محفوظة' : '© 2024 Gold Prices Worldwide. All rights reserved'}
-            </p>
-            <p className="text-gray-500 text-sm mt-2">
-              {language === 'ar' ? 'تحديث تلقائي كل 30 دقيقة' : 'Updated automatically every 30 minutes'}
-            </p>
+        <section className="discover" id="gallery">
+          <div className="section-heading"><div><span className="eyebrow">مختارة لك</span><h2>{active === 'محفوظاتي' ? 'أفكارك المحفوظة' : 'اكتشف ما يلهمك'}</h2></div><span className="results-label">{visibleImages.length} صورة</span></div>
+          <div className="toolbar">
+            <label className="search-box"><span className="search-icon">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث عن فكرة، لون، أو مكان..." aria-label="ابحث عن الصور" /><kbd>⌘ K</kbd></label>
+            <button className="filter-button" onClick={() => { setCategory('الكل'); setQuery(''); }}>☷ <span>تصفية</span></button>
           </div>
-        </footer>
-      </div>
-    </>
-  );
+          <div className="category-row" role="group" aria-label="تصنيف الصور">{categories.map((item) => <button key={item} className={`category-chip ${category === item ? 'active' : ''}`} onClick={() => setCategory(item)}>{item}</button>)}</div>
+          {visibleImages.length ? <div className="masonry-grid">{visibleImages.map((item) => <article className="pin-card" key={item.id}>
+            <div className={`pin-image ${item.height}`}><img src={item.image} alt={item.title} loading="lazy" /><div className="image-overlay"><button className={`save-button ${saved.includes(item.id) ? 'is-saved' : ''}`} onClick={() => toggleSave(item.id)}>{saved.includes(item.id) ? '✓ محفوظ' : 'حفظ الفكرة'}</button><button className="more-button" aria-label="المزيد" onClick={() => notify(item.title)}>···</button></div></div>
+            <div className="pin-meta"><div><h3>{item.title}</h3><span>{item.author} · {item.category}</span></div><button className={`heart-button ${saved.includes(item.id) ? 'hearted' : ''}`} onClick={() => toggleSave(item.id)} aria-label="حفظ">{saved.includes(item.id) ? '♥' : '♡'}</button></div>
+          </article>)}</div> : <div className="empty-state"><span>✧</span><h3>{active === 'محفوظاتي' ? 'لم تحفظ أي صور بعد' : 'لم نجد نتائج مطابقة'}</h3><p>{active === 'محفوظاتي' ? 'احفظ الأفكار التي تعجبك لتجدها هنا.' : 'جرّب كلمة بحث أو تصنيفًا آخر.'}</p><button className="text-button" onClick={() => { setActive('اكتشف'); setCategory('الكل'); setQuery(''); }}>استكشف الصور <span>←</span></button></div>}
+        </section>
+      </main>
+      <footer className="footer"><a className="brand" href="#home"><span className="brand-mark">و</span><span>وَرَق</span></a><span>مساحة صغيرة لأفكار كبيرة ✦</span><span>صُنع بحب</span></footer>
+      <button className="ai-fab" onClick={() => setChatOpen(true)} aria-label="افتح مساعد الإبداع"><span>✦</span><span>اسأل وَرَق</span></button>
+      {chatOpen && <div className="modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setChatOpen(false); }}><section className="studio-modal" role="dialog" aria-modal="true" aria-labelledby="studio-title"><div className="modal-header"><div className="studio-icon">✦</div><div><h2 id="studio-title">استوديو الإبداع</h2><p>حوّل فكرتك إلى وصف يلهمك</p></div><button className="close-button" onClick={() => setChatOpen(false)} aria-label="إغلاق">×</button></div><div className="chat-message"><span className="bot-avatar">و</span><p>{reply}</p></div><div className="prompt-hints"><button onClick={() => setPrompt('ملصق فني لزهور برية بألوان دافئة')}>ملصق فني ✦</button><button onClick={() => setPrompt('غرفة هادئة بطراز ياباني بسيط')}>ديكور هادئ ✦</button></div><form className="prompt-form" onSubmit={sendPrompt}><textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="صف الصورة التي تتخيلها..." rows="2" /><div className="prompt-footer"><span>تجربة الواجهة — إنشاء الصور سيُفعّل بعد ربط نموذج ذكاء اصطناعي</span><button type="submit" disabled={!prompt.trim()} aria-label="إرسال">↑</button></div></form></section></div>}
+      {toast && <div className="toast" role="status">✓ &nbsp;{toast}</div>}
+    </div>
+  </>;
 }
